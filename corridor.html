@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smart Traffic Lights Simulator</title>
+<meta name="claude:search" content="Traffic light simulator for one main road with two intersections. Compares a smart sensor-based signal system, with ambulance priority, against old fixed timers, with plain-language messages explaining why each light is red, yellow or green. A follow-a-car mode shows a third-person view from behind one car driving through both lights. Looks like a road diagram with moving cars, light status messages and a results table.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#1a1d21;--mut:#5d6670;--bd:#dce0e5;--road:#4a4f57;--main:#0b6bd3;--side:#d9801a;--good:#177a42;--bad:#c0352f;--acc:#0b6bd3;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#13161a;--card:#1c2025;--tx:#eceff2;--mut:#9aa4af;--bd:#2d333a;--road:#3b4048;--main:#5aa2f5;--side:#f0a24a;--good:#4cc27f;--bad:#ef6b66;--acc:#5aa2f5;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#13161a;--card:#1c2025;--tx:#eceff2;--mut:#9aa4af;--bd:#2d333a;--road:#3b4048;--main:#5aa2f5;--side:#f0a24a;--good:#4cc27f;--bad:#ef6b66;--acc:#5aa2f5;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:960px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:0 0 4px}
+h2{font-size:1.05rem;margin:0 0 8px}
+.sub{color:var(--mut);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.92rem}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend em{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:middle;border:1px solid #000}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.lab{font-size:.85rem;color:var(--mut);margin-right:2px}
+button,select{font:inherit;padding:9px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+button.amb{background:#e53935;border-color:#e53935;color:#fff;font-weight:600}
+canvas{width:100%;height:auto;display:block}
+.why{font-size:.92rem;margin-top:8px;display:grid;gap:4px}
+.why div{background:var(--bg);border-radius:8px;padding:6px 10px}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.m{border:1px solid var(--bd);border-radius:12px;padding:10px}
+.m h3{font-size:.9rem;margin:0 0 6px;color:var(--mut);font-weight:600}
+.m .v{display:flex;justify-content:space-between;font-size:1.05rem}
+.m .d{margin-top:6px;font-weight:700;font-size:.92rem}
+.good{color:var(--good)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+details summary{cursor:pointer;font-weight:600}
+details ul{margin:8px 0 0;padding-left:20px}
+.legend.slim{margin:0 0 10px;font-size:.8rem;gap:4px 12px;color:var(--mut)}
+main{padding-bottom:170px}
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+.status{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:center;margin-bottom:6px;font-size:.78rem}
+.status span{background:var(--bg);border:1px solid var(--bd);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.status span.alert{background:#e53935;border-color:#e53935;color:#fff;font-weight:600}
+.tabs{display:flex;gap:2px;max-width:720px;margin:0 auto}
+.nb{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0;border:none;border-radius:10px;background:transparent;color:var(--tx)}
+.nb .ic{font-size:1.3rem;line-height:1.2}
+.nb .lb{font-size:.66rem;color:var(--mut);white-space:nowrap}
+.nb.on{background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.nb.on .lb{color:var(--acc);font-weight:600}
+.nb.amb .lb{color:var(--bad);font-weight:600}
+.note{color:var(--mut);font-size:.85rem}
+.grid2 .card{margin-bottom:14px}
+@media(min-width:800px){body.both .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}body.both .grid2 .card{margin-bottom:0}body.both main{max-width:1400px}}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:.92rem}
+th,td{padding:7px 8px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Smart Traffic Lights: One Road, Two Intersections</h1>
+<p class="sub">Cars drive along a main road past two traffic lights, A and B. Watch a smart system and old fixed timers handle the same traffic.</p>
+
+<div class="legend slim">
+  <span><i style="background:var(--main)"></i>Main road car</span>
+  <span><i style="background:var(--side)"></i>Side street car</span>
+  <span><i style="background:#ff2a2a"></i>Ambulance</span>
+  <span><i style="background:#ffc107"></i>Followed car</span>
+  <span><em style="background:#2ecc40"></em>Green</span>
+  <span><em style="background:#ffdc00"></em>Yellow</span>
+  <span><em style="background:#ff4136"></em>Red</span>
+</div>
+<div id="cards" class="grid2"></div>
+
+
+
+<details class="card"><summary>How this would work on a real road</summary>
+<ul>
+<li><b>Sensing:</b> cameras or in-road loop detectors count the cars waiting on each approach. Ambulances are detected by siren microphones, GPS or a radio transmitter on the vehicle.</li>
+<li><b>Controller:</b> a box at the roadside runs simple rules like the ones in this simulation (no AI): keep the main road green, serve side streets when cars are waiting or have waited too long, give ambulances a green path.</li>
+<li><b>Safety:</b> real controllers have a hardware conflict monitor so two crossing roads can never both be green, and fixed minimum green and yellow times. If a sensor fails, the system falls back to ordinary fixed timers.</li>
+<li><b>Not included here:</b> pedestrians, turning lanes, multiple lanes, buses, sensor errors and approval from the road authority. Treat the numbers as results for this simplified model, not a forecast for a real road.</li>
+</ul></details>
+</main>
+<nav id="nav" aria-label="Simulation controls">
+  <div class="status"><span id="stTime">⏱ 0:00</span><span id="stTraffic">Normal</span><span id="stSpeed">Fast</span><span id="stPri">Priority ON</span><span id="stAmb">No ambulance</span></div>
+  <div class="tabs">
+    <button class="nb" id="play"><span class="ic">⏸</span><span class="lb">Pause</span></button>
+    <button class="nb" id="speed"><span class="ic">⏩</span><span class="lb">Fast</span></button>
+    <button class="nb" id="traffic"><span class="ic">🚦</span><span class="lb">Normal</span></button>
+    <button class="nb amb" id="a0"><span class="ic">🚑</span><span class="lb">East →</span></button>
+    <button class="nb amb" id="a1"><span class="ic">🚑</span><span class="lb">West ←</span></button>
+    <button class="nb on" id="pre"><span class="ic">🛡️</span><span class="lb">Priority</span></button>
+    <button class="nb" id="follow"><span class="ic">🎥</span><span class="lb">Follow</span></button>
+    <button class="nb" id="reset"><span class="ic">🔄</span><span class="lb">Restart</span></button>
+  </div>
+</nav>
+<script>
+
+const C=60,MG=33,Y=3,SG=21,REL=2,MINM=10,MAXSW=40,MINS=4,MAXS=20,PRE=12,LEAD=15;
+
+const P={main:12,side:3,tt:30,off:0,pre:true};
+const MAP=[[0,0],[1,1],[0,2],[0,3],[1,2],[1,3]];
+let rng,arr,sims,t,running=true,seed=1,acc=0,last=0;
+let follow=false,HP=null;const CAM=[0,0];
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let x=Math.imul(a^a>>>15,1|a);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
+function poisson(l){const e=Math.exp(-l);let k=0,p=1;do{k++;p*=rng()}while(p>e);return k-1}
+function arrivalsAt(i){while(arr.length<=i)arr.push([P.main,P.main,P.side,P.side,P.side,P.side].map(r=>poisson(r/60)));return arr[i]}
+const mkI=()=>({q:[[],[],[],[]],rt:[0,0,0,0],ph:"M",el:0,g:"",sh:0});
+const mk=mode=>({mode,tr:[],I:[mkI(),mkI()],mN:0,mW:0,mS:0,sN:0,sW:0,aN:0,aW:0,aL:null});
+const hw=(q,now)=>q.length?now-q[0].a:0;
+const isAmb=o=>o.v&&o.v.amb;
+// is an ambulance about to arrive at (or waiting at) intersection i?
+const amReq=(s,i,now)=>s.mode===1&&P.pre&&(s.tr.some(x=>x.i===i&&x.v.amb&&x.t-now<=PRE)||s.I[i].q[0].some(isAmb)||s.I[i].q[1].some(isAmb));
+function act(I,now,req){
+  I.el++;
+  if(req&&I.ph==="S"){I.ph="SY";I.el=0;return}      // cut side green short (yellow still runs)
+  if(I.ph==="M"){
+    if(req)return;                                    // hold main green for the ambulance
+    const side=I.q[2].length+I.q[3].length>0,sw=Math.max(hw(I.q[2],now),hw(I.q[3],now));
+    if(side&&I.el>=MINM&&(!I.q[0].length&&!I.q[1].length||sw>MAXSW)){I.ph="MY";I.el=0}
+  }else if(I.ph==="MY"){if(I.el>=Y){I.ph=req?"SY":"S";I.el=0}}   // with an ambulance coming, skip straight to clearance
+  else if(I.ph==="S"){const e=!I.q[2].length&&!I.q[3].length;if(I.el>=MAXS||e&&I.el>=MINS){I.ph="SY";I.el=0}}
+  else if(I.el>=Y){I.ph="M";I.el=0}
+}
+function serve(s,I,i,a,now){
+  const o=I.q[a].shift(),w=now-o.a,v=o.v;
+  if(!v){s.sN++;s.sW+=w;return}
+  v.wait+=w;if(w>0)v.stops++;
+  if(v.leg===0){v.leg=1;s.tr.push({t:now+(v.amb?Math.round(P.tt*.7):P.tt),d:now,i:1-i,a,v})}
+  else{
+    if(v.amb){s.aN++;s.aW+=v.wait;s.aL=v.wait}else{s.mN++;s.mW+=v.wait;s.mS+=v.stops}
+    if(v.amb||v.hero){v.done=true;s.tr.push({t:now+10,d:now,i:-1,a,v,out:true})}
+  }
+}
+function step(s,now){
+  s.tr=s.tr.filter(x=>{
+    if(x.t>now)return true;
+    if(x.i>=0){const q=s.I[x.i].q[x.a],o={a:now,v:x.v};if(x.v.amb&&s.mode===1&&P.pre)q.unshift(o);else q.push(o)}
+    return false});
+  arrivalsAt(now).forEach((c,k)=>{const[i,a]=MAP[k];for(let j=0;j<c;j++)s.I[i].q[a].push({a:now,v:k<2?{leg:0,wait:0,stops:0}:null})});
+  s.I.forEach((I,i)=>{
+    const req=amReq(s,i,now);
+    if(s.mode===0){
+      let p=((now-(i?P.off:0)-I.sh)%C+C)%C;
+      if(req){
+        if(p<MG)I.sh++;                                              // freeze the clock on main green
+        else if(p>=MG+Y&&p<MG+Y+SG){I.sh-=MG+Y+SG-p;p=MG+Y+SG}      // jump to the side yellow
+      }
+      I.ph=p<MG?"M":p<MG+Y?"MY":p<MG+Y+SG?"S":"SY";
+    }else act(I,now,req);
+    const g=I.ph==="M"?"M":I.ph==="S"?"S":"";
+    if(g!==I.g){I.rt=[0,0,0,0];I.g=g}
+    if(g)(g==="M"?[0,1]:[2,3]).forEach(a=>{
+      const f=I.q[a][0],go=f&&isAmb(f)&&s.mode===1&&P.pre;                       // ambulance leaves at once
+      if((I.rt[a]<=0||go)&&I.q[a].length){serve(s,I,i,a,now);I.rt[a]=REL}
+      I.rt[a]--;
+    });
+  });
+}
+function stats(s){
+  let sw=s.sW,sn=s.sN;
+  s.I.forEach(I=>[2,3].forEach(a=>I.q[a].forEach(o=>{sw+=t-o.a;sn++})));
+  return{mw:s.mN?s.mW/s.mN:0,st:s.mN?s.mS/s.mN:0,n:s.mN,sw:sn?sw/sn:0,aN:s.aN,aAvg:s.aN?s.aW/s.aN:0,aL:s.aL};
+}
+// ---- drawing ----
+const AX=300,BX=600,CY=115,CX=[AX,BX];
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function draw(cv,s){
+  const g=cv.getContext("2d");g.clearRect(0,0,900,240);
+  g.fillStyle=css("--road");g.fillRect(0,CY-15,900,30);CX.forEach(x=>g.fillRect(x-15,0,30,240));
+  g.strokeStyle="rgba(255,255,255,.45)";g.lineWidth=1.5;g.setLineDash([8,8]);
+  [[0,AX-15],[AX+15,BX-15],[BX+15,900]].forEach(([a,b])=>{g.beginPath();g.moveTo(a,CY);g.lineTo(b,CY);g.stroke()});
+  CX.forEach(x=>{[[0,CY-15],[CY+15,240]].forEach(([a,b])=>{g.beginPath();g.moveTo(x,a);g.lineTo(x,b);g.stroke()})});
+  g.setLineDash([]);
+  const mc=css("--main"),sc=css("--side");
+  const car=(x,y,c,big)=>{g.fillStyle=c;big?g.fillRect(x-8,y-5,16,10):g.fillRect(x-5,y-3.5,10,7)};
+  const cc=(o,d)=>isAmb(o)?"#ff2a2a":d;
+  const col=on=>on==="G"?"#2ecc40":on==="Y"?"#ffdc00":"#ff4136";
+  g.font="bold 14px system-ui";g.textAlign="center";g.fillStyle=css("--mut");
+  g.fillText("MAIN ROAD →  ←",110,CY-24);g.fillText("MAIN ROAD →  ←",800,CY-24);
+  s.I.forEach((I,i)=>{
+    const x=CX[i],mS=I.ph==="M"?"G":I.ph==="MY"?"Y":"R",sS=I.ph==="S"?"G":I.ph==="SY"?"Y":"R";
+    g.fillStyle=css("--tx");g.fillText("Light "+(i?"B":"A"),x,14);
+    g.fillStyle=css("--mut");g.font="12px system-ui";g.fillText("side street",x,232);g.font="bold 14px system-ui";
+    [[x-26,CY+24,mS],[x+26,CY-24,mS],[x-26,CY-26,sS],[x+26,CY+26,sS]].forEach(([px,py,st])=>{
+      g.fillStyle=col(st);g.beginPath();g.arc(px,py,6,0,7);g.fill();g.strokeStyle="#000";g.lineWidth=1;g.stroke()});
+    I.q[0].slice(0,14).forEach((o,k)=>car(x-26-k*12,CY+8,cc(o,mc),isAmb(o)));
+    I.q[1].slice(0,14).forEach((o,k)=>car(x+26+k*12,CY-8,cc(o,mc),isAmb(o)));
+    I.q[2].slice(0,9).forEach((o,k)=>car(x-8,CY-30-k*11,sc));
+    I.q[3].slice(0,9).forEach((o,k)=>car(x+8,CY+30+k*11,sc));
+  });
+  s.tr.forEach(o=>{
+    const f=Math.min(1,(t-o.d)/(o.t-o.d)),eb=o.a===0,len=BX-AX-52;let x;
+    if(o.entry)x=eb?(AX-26)*f:900-(900-BX-26)*f;
+    else if(o.out)x=eb?BX+26+(900-BX-26)*f:AX-26-(AX-26)*f;
+    else x=eb?AX+26+len*f:BX-26-len*f;
+    car(x,eb?CY+8:CY-8,cc(o,mc),isAmb(o))});
+}
+// plain-language reason for each light's current state
+function why(s,i){
+  const I=s.I[i],nm="Light "+(i?"B":"A")+": ",sc=I.q[2].length+I.q[3].length;
+  if(s.mode===0)return nm+(I.ph==="M"?"main road green (fixed timer, ignores traffic)":I.ph==="S"?"side street green (fixed timer, ignores traffic)":"yellow (fixed timer)");
+  if(amReq(s,i,t))return nm+"🚑 ambulance coming: main road kept green";
+  if(I.ph==="MY"||I.ph==="SY")return nm+"yellow, switching safely";
+  if(I.ph==="M")return nm+(sc?`main road green; ${sc} side car${sc>1?"s":""} waiting and will go when the main road clears`:"main road green, no side cars waiting");
+  return nm+"side street green, clearing waiting cars";
+}
+const TITLES=["Old fixed timers","Smart system"];
+let view="smart",testing=false;
+// ---- follow-a-car (third-person) view ----
+const FOC=420,NEAR=30,HY=160,CAMH=22,VW=900,VH=420,NEARD=-24,FARD=900;
+function heroPos(s,v,T){
+  for(const o of s.tr){if(o.v!==v)continue;const f=Math.max(0,Math.min(1,(T-o.d)/(o.t-o.d)));
+    if(o.entry)return{x:(AX-26)*f,q:null};
+    if(o.out)return{x:BX+26+(900-BX-26)*f,q:null};
+    return{x:AX+26+(BX-AX-52)*f,q:null}}
+  for(let i=0;i<2;i++){const k=s.I[i].q[0].findIndex(o=>o.v===v);if(k>=0)return{x:CX[i]-26-k*12,q:{i,k,since:s.I[i].q[0][k].a}}}
+  return null;
+}
+function spawnHeroes(){
+  const v=[0,1].map(()=>({leg:0,wait:0,stops:0,hero:true}));
+  sims.forEach((s,i)=>s.tr.push({t:t+LEAD,d:t,i:0,a:0,v:v[i],entry:true}));
+  CAM[0]=CAM[1]=-34;HP={v,end:0};
+}
+function heroManage(){
+  if(!follow)return;
+  if(!HP){spawnHeroes();return}
+  if(HP.v.every((v,i)=>v.done&&!sims[i].tr.some(o=>o.v===v))){
+    if(!HP.end)HP.end=performance.now();else if(performance.now()-HP.end>4000)HP=null}
+}
+function carDraw(g,d,lat,col,kind,o){
+  const sc=FOC/(d+NEAR),amb=isAmb(o),w=kind==="side"?14:amb?11:9,h=amb?8:6;
+  const xc=VW/2+lat*sc,yg=HY+CAMH*sc,pw=w*sc,ph=h*sc;
+  g.fillStyle="rgba(0,0,0,.35)";g.fillRect(xc-pw/2,yg-ph*.08,pw,ph*.12);
+  g.fillStyle=col;g.fillRect(xc-pw/2,yg-ph*.62,pw,ph*.54);
+  g.fillRect(xc-pw*.4,yg-ph,pw*.8,ph*.4);
+  g.fillStyle="rgba(0,0,0,.45)";g.fillRect(xc-pw*.32,yg-ph*.95,pw*.64,ph*.28);
+  if(kind!=="side"){g.fillStyle=kind==="rear"?"#ff3b30":"#fff7c2";g.fillRect(xc-pw*.45,yg-ph*.45,pw*.15,ph*.14);g.fillRect(xc+pw*.3,yg-ph*.45,pw*.15,ph*.14)}
+  if(o.v&&o.v.hero){g.strokeStyle="#fff";g.lineWidth=2;g.strokeRect(xc-pw/2,yg-ph,pw,ph*.92)}
+  if(amb){g.fillStyle=Math.floor(performance.now()/250)%2?"#2a6bff":"#ff2a2a";g.fillRect(xc-pw*.25,yg-ph*1.14,pw*.5,ph*.13)}
+}
+function drawFollow(cv,s,i){
+  const g=cv.getContext("2d"),v=HP&&HP.v[i],T=t+acc;
+  const n=parseInt((css("--bg")+"#000000").slice(1,7),16),dark=((n>>16&255)+(n>>8&255)+(n&255))/3<128;
+  const pos=v?heroPos(s,v,T):null;
+  if(pos){v.x=pos.x;v.qs=pos.q}else if(v)v.qs=null;
+  CAM[i]+=(((v&&v.x!==undefined?v.x:0)-34)-CAM[i])*.2;
+  const cam=CAM[i],P3=d=>FOC/(d+NEAR);
+  g.clearRect(0,0,VW,VH);
+  g.fillStyle=dark?"#16233a":"#9fd0ff";g.fillRect(0,0,VW,HY);
+  g.fillStyle=dark?"#1d3a26":"#6bb06f";g.fillRect(0,HY,VW,VH-HY);
+  const road=css("--road");
+  const quad=(d1,d2,l1,l2,col)=>{const s1=P3(d1),s2=P3(d2),y1=HY+CAMH*s1,y2=HY+CAMH*s2;
+    g.fillStyle=col;g.beginPath();g.moveTo(VW/2+l1*s1,y1);g.lineTo(VW/2+l2*s1,y1);g.lineTo(VW/2+l2*s2,y2);g.lineTo(VW/2+l1*s2,y2);g.closePath();g.fill()};
+  quad(NEARD,FARD,-15,15,road);
+  CX.forEach(X=>{const d1=Math.max(NEARD,X-15-cam),d2=Math.min(FARD,X+15-cam);if(d2>d1)quad(d1,d2,-420,420,road)});
+  for(let x=Math.ceil((cam+NEARD)/30)*30;x<cam+FARD;x+=30){
+    if(CX.some(X=>x+14>X-15&&x<X+15))continue;quad(x-cam,x+14-cam,-.8,.8,"rgba(255,255,255,.7)")}
+  CX.forEach(X=>{const d=X-18-cam;if(d>NEARD&&d<FARD)quad(d,d+2,0,15,"#fff")});
+  const items=[],SIDE="#f0a24a",cc=o=>o.v&&o.v.hero?"#ffc107":isAmb(o)?"#ff2a2a":"#3b8ff0";
+  const add=(x,lat,kind,o,col)=>{const d=x-cam;if(d>NEARD&&d<FARD)items.push({d,f:()=>carDraw(g,d,lat,col||cc(o),kind,o)})};
+  s.I.forEach((I,ii)=>{const X=CX[ii];
+    I.q[0].forEach((o,k)=>add(X-26-k*12,8,"rear",o));
+    I.q[1].forEach((o,k)=>add(X+26+k*12,-8,"front",o));
+    I.q[2].forEach((o,k)=>add(X-8,-(30+k*11),"side",o,SIDE));
+    I.q[3].forEach((o,k)=>add(X+8,30+k*11,"side",o,SIDE));
+    const d=X-26-cam;
+    if(d>NEARD&&d<FARD)items.push({d,f:()=>{const sc=P3(d),gx=VW/2+22*sc,gy=HY+CAMH*sc,ph=I.ph;
+      g.fillStyle="#666";g.fillRect(gx-.7*sc,gy-32*sc,1.4*sc,32*sc);
+      g.fillStyle="#111";g.fillRect(gx-3.5*sc,gy-48*sc,7*sc,17*sc);
+      [["#ff4136","R",-44.5],["#ffdc00","MY",-39.5],["#2ecc40","M",-34.5]].forEach(([c,key,hh])=>{
+        const lit=key==="R"?(ph!=="M"&&ph!=="MY"):ph===key;
+        g.fillStyle=lit?c:"#333";g.beginPath();g.arc(gx,gy+hh*sc,2.3*sc,0,7);g.fill()})}});
+  });
+  s.tr.forEach(o=>{
+    const f=Math.max(0,Math.min(1,(T-o.d)/(o.t-o.d))),eb=o.a===0,len=BX-AX-52;let x;
+    if(o.entry)x=eb?(AX-26)*f:900-(900-BX-26)*f;
+    else if(o.out)x=eb?BX+26+(900-BX-26)*f:AX-26-(AX-26)*f;
+    else x=eb?AX+26+len*f:BX-26-len*f;
+    add(x,eb?8:-8,eb?"rear":"front",o)});
+  items.sort((a,b)=>b.d-a.d).forEach(it=>it.f());
+  // HUD: route bar
+  const pad=8,x0=60,x1=VW-60,py=40,hx=v&&v.x!==undefined?v.x:0;
+  g.fillStyle="rgba(0,0,0,.55)";g.fillRect(pad,pad,VW-2*pad,62);
+  g.strokeStyle="#aaa";g.lineWidth=3;g.beginPath();g.moveTo(x0,py);g.lineTo(x1,py);g.stroke();
+  g.font="bold 14px system-ui";g.textAlign="center";
+  [[AX-26,"Light A"],[BX-26,"Light B"]].forEach(([x,nm])=>{const xx=x0+(x1-x0)*x/900;g.fillStyle="#fff";g.fillRect(xx-2,py-8,4,16);g.fillText(nm,xx,py-14)});
+  g.fillStyle="#ffc107";g.beginPath();g.arc(x0+(x1-x0)*Math.max(0,Math.min(1,hx/900)),py,7,0,7);g.fill();
+  // HUD: what is happening to the car
+  let msg="🚗 Driving",col="#fff",w=0,st=0;
+  if(!v)msg="Starting...";
+  else{
+    const q=v.qs,since=q?Math.max(0,Math.floor(T-q.since)):0;w=v.wait+since;st=v.stops+(since>0?1:0);
+    if(v.done){msg=`✅ Trip finished: waited ${v.wait} s in total, stopped ${v.stops}×`;col="#7dff9b";w=v.wait;st=v.stops}
+    else if(q){const L=q.i?"B":"A",green=s.I[q.i].ph==="M";
+      if(q.k===0&&!green){msg=`🛑 Stopped at red light ${L}, waiting ${since} s`;col="#ff8a80"}
+      else if(q.k===0)msg=`🟢 Green at light ${L}: going`;
+      else msg=`🚗 In a queue at light ${L}, ${q.k} car${q.k>1?"s":""} ahead`}
+  }
+  g.fillStyle="rgba(0,0,0,.6)";g.fillRect(pad,VH-60,VW-2*pad,52);
+  g.textAlign="left";g.fillStyle=col;g.font="bold 21px system-ui";g.fillText(msg,pad+12,VH-34);
+  g.fillStyle="#ddd";g.font="15px system-ui";g.fillText(`Waited at lights: ${w} s    Stops: ${st}`,pad+12,VH-14);
+}
+function build(){
+  const box=document.getElementById("cards");
+  [0,1].forEach(i=>{const d=document.createElement("div");d.className="card";d.id="card"+i;
+    d.innerHTML=`<h2>${TITLES[i]}</h2><canvas id="c${i}" width="900" height="240"></canvas>`;box.appendChild(d)});
+}
+function setView(v){
+  view=v;document.body.classList.toggle("both",v==="both");
+  document.getElementById("card1").style.display=v==="old"?"none":"";
+  document.getElementById("card0").style.display=v==="smart"?"none":"";
+  ["smart","old","both"].forEach(k=>document.getElementById("v"+k).classList.toggle("on",k===v));
+}
+function metric(title,sm,old,unit,dec){
+  let d;
+  if(sm===null||old===null)d=`<span class="mut">Send an ambulance to see this</span>`;
+  else if(old===0&&sm===0)d=`<span class="good">Both have no delay</span>`;
+  else if(old===0)d=`<span class="bad">Smart is worse</span>`;
+  else{const p=(old-sm)/old*100;d=p>=0?`<span class="good">Smart is ${p.toFixed(0)}% better</span>`:`<span class="bad">Smart is ${(-p).toFixed(0)}% worse</span>`}
+  const f=v=>v===null?"–":v.toFixed(dec)+unit;
+  return `<div class="m"><h3>${title}</h3><div class="v"><span>Smart <b>${f(sm)}</b></span><span>Old <b>${f(old)}</b></span></div><div class="d">${d}</div></div>`;
+}
+function render(){
+  heroManage();const R=sims.map(stats);
+  [0,1].forEach(i=>{{const cv=document.getElementById("c"+i),H=follow?420:240;if(cv.height!==H)cv.height=H;(follow?drawFollow:draw)(cv,sims[i],i)}
+    });
+  status();
+}
+function reset(ns){if(ns)seed++;rng=mulberry(seed*7919);arr=[];t=0;acc=0;HP=null;sims=[mk(0),mk(1)];render()}
+function spawn(d){sims.forEach(s=>s.tr.push({t:t+LEAD,d:t,i:d,a:d,v:{leg:0,wait:0,stops:0,amb:true},entry:true}))}
+function tick(now){
+  if(testing){requestAnimationFrame(tick);return}
+  if(running){acc+=Math.min((now-last)/1000,.2)*SPEEDS[spi];
+    while(acc>=1){sims.forEach(s=>step(s,t));t++;acc--}}
+  last=now;render();requestAnimationFrame(tick);
+}
+const $=id=>document.getElementById(id);
+const SPEEDS=[1,5,20,60],SPN=["Normal","Fast","Faster","Fastest"],TL=[["Light",6,1.5],["Normal",12,3],["Rush hour",16,4,"Rush"]];
+let spi=1,ti=1;
+const lab=(id,ic,txt)=>{const b=$(id);b.querySelector(".ic").textContent=ic;b.querySelector(".lb").textContent=txt};
+function status(){
+  $("stTime").textContent="⏱ "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0");
+  $("stTraffic").textContent=TL[ti][0]+" traffic";
+  $("stSpeed").textContent=SPN[spi]+" speed";
+  $("stPri").textContent=P.pre?"Priority ON":"Priority OFF";
+  const amb=sims.some(s=>s.tr.some(x=>x.v.amb)||s.I.some(I=>I.q[0].some(isAmb)||I.q[1].some(isAmb)));
+  const el=$("stAmb");el.textContent=amb?"🚑 Ambulance on the road":"No ambulance";el.classList.toggle("alert",amb);
+}
+$("play").onclick=()=>{running=!running;lab("play",running?"⏸":"▶️",running?"Pause":"Play");$("play").classList.toggle("on",!running)};
+$("speed").onclick=()=>{spi=(spi+1)%4;lab("speed","⏩",SPN[spi])};
+$("traffic").onclick=()=>{ti=(ti+1)%3;P.main=TL[ti][1];P.side=TL[ti][2];lab("traffic","🚦",TL[ti][3]||TL[ti][0]);reset(false)};
+$("a0").onclick=()=>spawn(0);$("a1").onclick=()=>spawn(1);
+$("pre").onclick=()=>{P.pre=!P.pre;$("pre").classList.toggle("on",P.pre);lab("pre","🛡️","Priority")};
+$("reset").onclick=()=>reset(true);
+$("follow").onclick=()=>{follow=!follow;lab("follow",follow?"🗺️":"🎥",follow?"Map":"Follow");$("follow").classList.toggle("on",follow);HP=null;render()};
+build();document.body.classList.add("both");reset(false);requestAnimationFrame(tick);
+</script>
+</body>
+</html>

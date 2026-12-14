@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lahore Road Traffic Comparison</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f8;--card:#fff;--tx:#1a1d21;--mut:#5d6670;--bd:#dce0e5;--acc:#0b6bd3;--good:#177a42;--bad:#c0352f;box-sizing:border-box}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1500px;margin:0 auto;padding:16px}
+h2{font-size:1rem;margin:0 0 8px}
+.note{font-size:.84rem;margin:12px 0}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button,select,a.back{font:inherit;padding:8px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}
+button,a.back{cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:white}
+button:disabled,select:disabled{opacity:.55;cursor:not-allowed}
+a.back{text-decoration:none}
+.key-settings{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:0 0 12px}
+.key-settings[hidden]{display:none}
+.key-settings h2{margin-bottom:4px}
+.key-settings p{font-size:.88rem;color:var(--mut);margin:6px 0}
+.key-settings label{display:block;font-size:.88rem;margin:10px 0 4px}
+.key-settings input{display:block;width:min(100%,520px);padding:8px;border:1px solid var(--bd);border-radius:6px;font:inherit}
+.key-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.controls label{font-size:.84rem;color:var(--mut);min-width:170px}
+.controls input{display:block;width:170px}
+#clock{color:var(--mut);margin-left:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.panel{min-width:0;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.vector{display:block;width:100%;height:auto;aspect-ratio:2/1;border:1px solid var(--bd);border-radius:8px;background:#e8eef0}
+.trip{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin:8px 0}
+.trip span,.trip small{color:var(--mut)}
+.trip strong{font-size:1.35rem}
+.trip small{flex-basis:100%}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.metric{border:1px solid var(--bd);border-radius:8px;padding:8px}
+.metric span{display:block;color:var(--mut);font-size:.78rem}
+.metric b{font-size:1.05rem}
+.legend{font-size:.82rem;color:var(--mut);margin-top:8px}
+.signal-disc{stroke:#fff;stroke-width:3}.signal-green{fill:#188545}.signal-red{fill:#c0352f}.signal-yellow{fill:#d89b00}
+.signal-number{fill:#fff;font-size:14px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+.route-label{fill:#20262c;font-size:17px;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.route-caption{fill:#404a52;font-size:13px;font-weight:600;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.car-main{fill:#1269b0;stroke:#fff;stroke-width:1}.car-cross{fill:#db7d20;stroke:#fff;stroke-width:1}
+.road-cross{stroke:#626c75;stroke-width:18;stroke-linecap:round}.road-cross-mark{stroke:#fff;stroke-width:1.5;stroke-dasharray:7 7}
+.road-bed{fill:none;stroke:#333b43;stroke-width:30;stroke-linecap:round;stroke-linejoin:round}
+.road-route{fill:none;stroke-width:17;stroke-linecap:round;stroke-linejoin:round;opacity:.72}
+.road-center{fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:11 10;stroke-linecap:round;opacity:.85}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:520px){main{padding:10px}.stats{grid-template-columns:1fr 1fr}.controls label{min-width:135px}.controls input{width:140px}.trip strong{font-size:1.15rem}}
+</style>
+</head>
+<body>
+<main>
+<div class="top">
+  <a class="back" href="index.html">← Intersection simulator</a>
+</div>
+
+<div class="top controls" id="controls">
+  <button class="primary" id="play" disabled>Pause</button>
+  <select id="speed" aria-label="Simulation speed" disabled>
+    <option value="1">1x</option><option value="5" selected>5x</option><option value="20">20x</option><option value="60">60x</option>
+  </select>
+  <button id="jump" disabled>Run 1 hour now</button>
+  <button id="reset" disabled>New traffic / reset</button>
+  <button id="rushHour" title="Restores 18 main-road entry and 8 cross-road cars per minute; fixed timing is overloaded while the coordinated plan remains within modeled capacity." disabled>Restore rush-hour demand (18 / 8)</button>
+  <button id="apiSettings" disabled>Google API settings</button>
+  <label>Road speed limit: <span id="roadSpeedValue">60</span> km/h
+    <input id="roadSpeedLimit" type="range" min="20" max="120" step="5" value="60" disabled>
+  </label>
+  <label>Average moving speed: <span id="averageSpeedValue">40</span> km/h
+    <input id="averageSpeed" type="range" min="20" max="60" step="5" value="40" disabled>
+  </label>
+  <label>Main-road route-entry demand: <span id="mainRateValue">18</span> cars/min
+    <input id="mainRate" type="range" min="0" max="36" step="0.5" value="18" disabled>
+  </label>
+  <label>Cross-road arrivals: <span id="crossRateValue">8</span> cars/min per signal
+    <input id="crossRate" type="range" min="0" max="24" step="1" value="8" disabled>
+  </label>
+  <span id="clock">Loading route data…</span>
+</div>
+
+<section id="keySettings" class="key-settings" hidden aria-labelledby="keySettingsTitle">
+  <h2 id="keySettingsTitle">Google Routes API key</h2>
+  <p>The key is sent to this local server, held in memory until cleared or the server stops, and used by the server to request Google’s route estimate. It is not saved in this page, browser storage, or project files.</p>
+  <label for="googleApiKey">Paste a restricted Google Routes API key</label>
+  <input id="googleApiKey" type="password" autocomplete="new-password" spellcheck="false">
+  <div class="key-actions">
+    <button id="saveGoogleKey" class="primary" type="button">Use key</button>
+    <button id="clearGoogleKey" type="button">Clear server key</button>
+    <button id="closeKeySettings" type="button">Close</button>
+  </div>
+  <p id="keyStatus" role="status" aria-live="polite">The key itself is never returned to the browser after saving.</p>
+</section>
+
+<div class="trip"><span>Adaptive vs traditional · same traffic</span><strong id="adaptiveGain">Calculating…</strong><small id="adaptiveGainDetail">Comparing paired traffic scenarios.</small></div>
+
+<div class="grid">
+  <section class="panel">
+    <h2>Traditional — fixed 30 s phases</h2>
+    <div class="trip"><span>Traditional forecast for this scenario</span><strong id="trip-fixed">Calculating…</strong><small id="trip-detail-fixed"></small></div>
+    <div class="trip"><span>Estimated arrival</span><strong id="arrival-fixed">Calculating…</strong><small id="arrival-detail-fixed"></small></div>
+    <svg id="route-fixed" class="vector" viewBox="0 0 1000 500" role="img" aria-label="Vector route and fixed-timer traffic signals"></svg>
+    <div id="stats-fixed" class="stats"></div>
+    <div class="legend">Orange route • green = main road go, red = cross road go, yellow = clearance • blue/orange cars show simulated queues.</div>
+  </section>
+  <section class="panel">
+    <h2>Adaptive — coordinated green wave</h2>
+    <div class="trip"><span>Adaptive forecast for this scenario</span><strong id="trip-adaptive">Calculating…</strong><small id="trip-detail-adaptive"></small></div>
+    <div class="trip"><span>Estimated arrival</span><strong id="arrival-adaptive">Calculating…</strong><small id="arrival-detail-adaptive"></small></div>
+    <svg id="route-adaptive" class="vector" viewBox="0 0 1000 500" role="img" aria-label="Vector route and adaptive traffic signals"></svg>
+    <div id="stats-adaptive" class="stats"></div>
+    <div class="legend">Blue route • green = main road go, red = cross road go, yellow = clearance • blue/orange cars show simulated queues.</div>
+  </section>
+</div>
+
+</main>
+
+<script>
+const START=[74.335147,31.554504],END=[74.469576,31.508087];
+const FALLBACK_ROUTE=[
+  [74.335147,31.554504],[74.330783,31.555682],[74.327807,31.55771],
+  [74.329839,31.560057],[74.329594,31.561172],[74.335578,31.562872],
+  [74.337213,31.561736],[74.345623,31.563673],[74.360202,31.552156],
+  [74.373447,31.550229],[74.401551,31.549],[74.413093,31.547349],
+  [74.422731,31.54388],[74.429391,31.539694],[74.469564,31.50865],
+  [74.469243,31.508328]
+];
+const FIXED_GREEN=30,MAIN_MAX_GREEN=90,CROSS_MAX_GREEN=45,YELLOW=3,RELEASE_EVERY=2,GREEN_WAVE_CYCLE=MAIN_MAX_GREEN+CROSS_MAX_GREEN+2*YELLOW;
+const SCREENSHOT_GOOGLE_ETA_SECONDS=50*60;
+let route=FALLBACK_ROUTE,routeDistance=0,routeDuration=0,routeBaseLabel="40 km/h average (60 km/h limit) baseline",googleEtaSeconds=null,googleEtaIsLive=false,signals=[],scenes=[],sims=[],simTime=0;
+let running=false,seed=createSeed(),rng,accumulator=0,lastFrame=0,mainRate=18,crossRate=8,roadSpeedLimitKph=60,averageSpeedKph=40,arrivalSnapshot=null,signalTravelSeconds=[],greenWaveOffsets=[];
+
+function createSeed(){if(window.crypto&&window.crypto.getRandomValues){const value=new Uint32Array(1);window.crypto.getRandomValues(value);return value[0]||1}return Math.floor(Math.random()*0xFFFFFFFF)+1}
+function randomGenerator(a){return function(){a|=0;a=a+0x6D2B79F5|0;let x=Math.imul(a^a>>>15,1|a);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
+function poisson(lambda){const limit=Math.exp(-lambda);let k=0,p=1;do{k++;p*=rng()}while(p>limit);return k-1}
+function metersBetween(a,b){const r=Math.PI/180,lat1=a[1]*r,lat2=b[1]*r,dLat=(b[1]-a[1])*r,dLon=(b[0]-a[0])*r;const h=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;return 6371000*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h))}
+function travelDurationAtSpeed(distanceMeters){return Math.round(distanceMeters/1000/Math.min(roadSpeedLimitKph,averageSpeedKph)*3600)}
+function updateRouteSummary(){
+  routeDuration=travelDurationAtSpeed(routeDistance);
+  const effectiveSpeed=Math.min(roadSpeedLimitKph,averageSpeedKph);
+  routeBaseLabel=`${effectiveSpeed} km/h average (${roadSpeedLimitKph} km/h limit) baseline`;
+}
+function configureGreenWave(){
+  const speedMetersPerSecond=Math.min(roadSpeedLimitKph,averageSpeedKph)/3.6;
+  signalTravelSeconds=signals.slice(0,-1).map((signal,index)=>{
+    const gapMeters=Math.max(0,signals[index+1].distance-signal.distance);
+    return Math.max(1,Math.round(gapMeters/speedMetersPerSecond))
+  });
+  let offset=0;
+  greenWaveOffsets=signals.map((signal,index)=>{
+    if(index)offset=(offset+signalTravelSeconds[index-1])%GREEN_WAVE_CYCLE;
+    return offset
+  })
+}
+function measureRoute(points){let total=0;const lengths=[0];for(let i=1;i<points.length;i++){total+=metersBetween(points[i-1],points[i]);lengths.push(total)}return{total,lengths}}
+function positionAtDistance(distance,points=route,measure=measureRoute(points)){const d=Math.max(0,Math.min(distance,measure.total));for(let i=1;i<measure.lengths.length;i++){if(measure.lengths[i]>=d){const span=measure.lengths[i]-measure.lengths[i-1],f=span?(d-measure.lengths[i-1])/span:0;return[points[i-1][0]+(points[i][0]-points[i-1][0])*f,points[i-1][1]+(points[i][1]-points[i-1][1])*f]}}return points[points.length-1]}
+function sampleSignals(points){const m=measureRoute(points);return[.08,.2,.32,.44,.56,.68,.8,.92].map((fraction,index)=>{const distance=m.total*fraction,[lon,lat]=positionAtDistance(distance,points,m),projection=routeProjection(lon,lat,points,m);return{id:"demo-"+index,lon,lat,distance,segmentIndex:projection.segmentIndex,fraction:projection.fraction,source:"sample"}})}
+function routeProjection(lon,lat,points,measure){const cos=Math.cos(lat*Math.PI/180),px=lon*111320*cos,py=lat*110540;let best={distance:Infinity,along:0,segmentIndex:0,fraction:0};for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],ax=a[0]*111320*cos,ay=a[1]*110540,bx=b[0]*111320*cos,by=b[1]*110540,dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy,f=den?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/den)):0,dist=Math.hypot(px-(ax+f*dx),py-(ay+f*dy));if(dist<best.distance)best={distance:dist,along:measure.lengths[i-1]+f*(measure.lengths[i]-measure.lengths[i-1]),segmentIndex:i-1,fraction:f}}return best}
+function projectRoute(points){const width=1000,height=500,padding=55,midLat=points.reduce((sum,p)=>sum+p[1],0)/points.length,cos=Math.cos(midLat*Math.PI/180),raw=points.map(([lon,lat])=>[lon*111320*cos,lat*110540]),xs=raw.map(p=>p[0]),ys=raw.map(p=>p[1]),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),scale=Math.min((width-padding*2)/(maxX-minX),(height-padding*2)/(maxY-minY)),offsetX=(width-(maxX-minX)*scale)/2,offsetY=(height-(maxY-minY)*scale)/2;
+  const project=([lon,lat])=>({x:offsetX+(lon*111320*cos-minX)*scale,y:height-offsetY-(lat*110540-minY)*scale});
+  return{points:points.map(project),project}
+}
+function svgElement(name,attributes,parent){const node=document.createElementNS("http://www.w3.org/2000/svg",name);Object.entries(attributes||{}).forEach(([key,value])=>node.setAttribute(key,String(value)));if(parent)parent.appendChild(node);return node}
+function buildVectorScene(id,color){
+  const svg=document.getElementById(id);svg.replaceChildren();
+  const projected=projectRoute(route),xy=projected.points,path=xy.map((p,i)=>`${i?"L":"M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  svgElement("rect",{x:0,y:0,width:1000,height:500,fill:"#e8eef0"},svg);
+  const crossRoads=svgElement("g",{},svg);
+  const signalNodes=signals.map((signal,index)=>{
+    const seg=Math.max(0,Math.min(xy.length-2,signal.segmentIndex||0)),a=xy[seg],b=xy[seg+1],dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)||1,tx=dx/length,ty=dy/length,nx=-ty,ny=tx,p=projected.project([signal.lon,signal.lat]);
+    svgElement("line",{x1:p.x-nx*48,y1:p.y-ny*48,x2:p.x+nx*48,y2:p.y+ny*48,class:"road-cross"},crossRoads);
+    svgElement("line",{x1:p.x-nx*48,y1:p.y-ny*48,x2:p.x+nx*48,y2:p.y+ny*48,class:"road-cross-mark"},crossRoads);
+    return{signal,index,x:p.x,y:p.y,tx,ty,nx,ny}
+  });
+  svgElement("path",{d:path,class:"road-bed"},svg);
+  svgElement("path",{d:path,class:"road-route",stroke:color},svg);
+  svgElement("path",{d:path,class:"road-center"},svg);
+  const first=xy[0],last=xy[xy.length-1];
+  svgElement("circle",{cx:first.x,cy:first.y,r:12,fill:"#187a45",stroke:"#fff","stroke-width":3},svg);
+  svgElement("text",{x:first.x+15,y:first.y-14,class:"route-label"} ,svg).textContent="Mall Road";
+  svgElement("circle",{cx:last.x,cy:last.y,r:12,fill:"#c0352f",stroke:"#fff","stroke-width":3},svg);
+  svgElement("text",{x:last.x-15,y:last.y+30,class:"route-label","text-anchor":"end"},svg).textContent="Barki Road";
+  const cars=svgElement("g",{"aria-hidden":"true"},svg);
+  signalNodes.forEach(({signal,index,x,y})=>{
+    const group=svgElement("g",{},svg),circle=svgElement("circle",{cx:x,cy:y,r:13,class:"signal-disc signal-red"},group);
+    svgElement("text",{x,y:y+.5,class:"signal-number"},group).textContent=String(index+1);
+    const title=svgElement("title",{},group);title.textContent=signal.source==="osm"?"Mapped OpenStreetMap signal":"Illustrative sample signal";
+    signalNodes[index].group=group;signalNodes[index].circle=circle;signalNodes[index].title=title
+  });
+  return{svg,color,signalNodes,cars}
+}
+function buildVectorScenes(){scenes=[buildVectorScene("route-fixed","#d27727"),buildVectorScene("route-adaptive","#176fc1")]}
+function drawCar(layer,x,y,angle,className){const group=svgElement("g",{transform:`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angle.toFixed(1)})`},layer);svgElement("rect",{x:-6,y:-3.5,width:12,height:7,rx:2,class:className},group)}
+function renderVectorScene(scene,sim){
+  scene.cars.replaceChildren();
+  scene.signalNodes.forEach(({signal,index,x,y,tx,ty,nx,ny,circle,title})=>{
+    const light=sim.lights[index],state=light.state==="Y"?"Y":light.phase===0?"G":"R";
+    circle.setAttribute("class",`signal-disc signal-${state==="Y"?"yellow":state==="G"?"green":"red"}`);
+    title.textContent=`Signal ${index+1}: main road ${state==="G"?"green":state==="Y"?"yellow":"red"}; main queue ${light.mainQueue.length}; cross queue ${light.crossQueue.length}; ${signal.source==="osm"?"mapped OSM node":"illustrative sample"}`;
+    const angle=Math.atan2(ty,tx)*180/Math.PI;
+    for(let i=0;i<Math.min(light.mainQueue.length,4);i++)drawCar(scene.cars,x-tx*(21+i*15),y-ty*(21+i*15),angle,"car-main");
+    for(let i=0;i<Math.min(light.crossQueue.length,3);i++)drawCar(scene.cars,x+nx*(21+i*15),y+ny*(21+i*15),angle+90,"car-cross")
+  })
+}
+function formatDuration(seconds){const total=Math.max(0,Math.round(seconds)),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),remaining=total%60;return hours?`${hours} h ${minutes} min`:`${minutes} min ${remaining} s`}
+function createSimulation(kind){
+  const sim={kind,mainArrivals:signals.map(()=>new Map()),lights:signals.map((signal,index)=>({kind,phase:0,state:"G",elapsed:0,yellowLeft:0,releaseIn:0,mainQueue:[],crossQueue:[],waitSum:0,served:0,mainServed:0,mainWaitSum:0,maxWait:0,greenWaveOffset:greenWaveOffsets[index]||0}))};
+  if(kind===1)sim.lights.forEach(light=>setGreenWaveState(light,0));
+  return sim
+}
+function phaseQueue(light,phase){return phase===0?light.mainQueue:light.crossQueue}
+function setGreenWaveState(light,now){
+  const localTime=((now-light.greenWaveOffset)%GREEN_WAVE_CYCLE+GREEN_WAVE_CYCLE)%GREEN_WAVE_CYCLE;
+  if(localTime<MAIN_MAX_GREEN){light.phase=0;light.state="G";light.elapsed=localTime;light.yellowLeft=0}
+  else if(localTime<MAIN_MAX_GREEN+YELLOW){light.phase=0;light.state="Y";light.elapsed=MAIN_MAX_GREEN;light.yellowLeft=MAIN_MAX_GREEN+YELLOW-localTime}
+  else if(localTime<MAIN_MAX_GREEN+YELLOW+CROSS_MAX_GREEN){light.phase=1;light.state="G";light.elapsed=localTime-MAIN_MAX_GREEN-YELLOW;light.yellowLeft=0}
+  else{light.phase=1;light.state="Y";light.elapsed=CROSS_MAX_GREEN;light.yellowLeft=GREEN_WAVE_CYCLE-localTime}
+}
+function shouldSwitchFixed(light){return light.elapsed>=FIXED_GREEN}
+function advance(light,now,arrivals){
+  light.mainQueue.push(...Array(arrivals[0]).fill(now));light.crossQueue.push(...Array(arrivals[1]).fill(now));
+  let mainDepartures=0;
+  if(light.kind===1){
+    const previousState=light.state,previousPhase=light.phase;
+    setGreenWaveState(light,now);
+    if(light.state!==previousState||light.phase!==previousPhase)light.releaseIn=0;
+    if(light.state==="G"){
+      const queue=phaseQueue(light,light.phase);
+      if(light.releaseIn<=0&&queue.length){
+        const wait=now-queue.shift();light.waitSum+=wait;light.served++;
+        if(light.phase===0){light.mainServed++;light.mainWaitSum+=wait;mainDepartures++}
+        if(wait>light.maxWait)light.maxWait=wait;
+        light.releaseIn=RELEASE_EVERY
+      }
+      light.releaseIn--
+    }
+    return mainDepartures
+  }
+  if(light.state==="G"){
+    const queue=phaseQueue(light,light.phase);
+    if(light.releaseIn<=0&&queue.length){const wait=now-queue.shift();light.waitSum+=wait;light.served++;if(light.phase===0){light.mainServed++;light.mainWaitSum+=wait;mainDepartures++}if(wait>light.maxWait)light.maxWait=wait;light.releaseIn=RELEASE_EVERY}
+    light.releaseIn--;light.elapsed++;
+    if(shouldSwitchFixed(light)){light.state="Y";light.yellowLeft=YELLOW}
+  }else if(--light.yellowLeft===0){light.phase=1-light.phase;light.state="G";light.elapsed=0;light.releaseIn=0}
+  return mainDepartures
+}
+function step(externalArrivals=true){
+  const routeEntryArrivals=externalArrivals?poisson(mainRate/60):0;
+  const crossArrivals=signals.map(()=>externalArrivals?poisson(crossRate/60):0);
+  sims.forEach(sim=>sim.lights.forEach((light,index)=>{
+    const scheduled=sim.mainArrivals[index],mainArrivals=index===0?routeEntryArrivals:scheduled.get(simTime)||0;
+    if(index)scheduled.delete(simTime);
+    const departed=advance(light,simTime,[mainArrivals,crossArrivals[index]]);
+    if(departed&&index<sim.lights.length-1){
+      const arrivalTime=simTime+signalTravelSeconds[index],downstream=sim.mainArrivals[index+1];
+      downstream.set(arrivalTime,(downstream.get(arrivalTime)||0)+departed)
+    }
+  }));
+  simTime++
+}
+function hasTraffic(sim){return sim.lights.some(light=>light.mainQueue.length||light.crossQueue.length)||sim.mainArrivals.some(arrivals=>arrivals.size)}
+function stats(sim){
+  let sum=0,count=0,maxWait=0,mainServed=0,maxQueue=0,routeDelaySeconds=0;
+  sim.lights.forEach(light=>{
+    sum+=light.waitSum;count+=light.served;mainServed+=light.mainServed;maxWait=Math.max(maxWait,light.maxWait);
+    [light.mainQueue,light.crossQueue].forEach(queue=>queue.forEach(arrival=>{const wait=simTime-arrival;sum+=wait;count++;maxWait=Math.max(maxWait,wait);maxQueue=Math.max(maxQueue,queue.length)}))
+    let mainWait=light.mainWaitSum,mainCount=light.mainServed;
+    light.mainQueue.forEach(arrival=>{mainWait+=simTime-arrival;mainCount++});
+    if(mainCount)routeDelaySeconds+=mainWait/mainCount
+  });
+  const mainPerSignal=simTime&&signals.length?mainServed/(simTime/60)/signals.length:0;
+  return{avg:count?sum/count:0,maxWait,maxQueue,mainPerSignal,routeDelaySeconds,tripSeconds:routeDuration+routeDelaySeconds}
+}
+function forecastScenario(){
+  const saved={sims,time:simTime,rng,accumulator};
+  try{
+    const delayTotals=[0,0],replications=20;
+    for(let replication=0;replication<replications;replication++){
+      sims=[createSimulation(0),createSimulation(1)];simTime=0;rng=randomGenerator((seed+replication*7919)>>>0);
+      while(simTime<3600)step();
+      let drainSeconds=0;
+      while(drainSeconds<3600&&sims.some(hasTraffic)){step(false);drainSeconds++}
+      sims.forEach((sim,index)=>{delayTotals[index]+=stats(sim).routeDelaySeconds})
+    }
+    const signalDelaySeconds=delayTotals.map(total=>total/replications);
+    if(googleEtaSeconds!==null){
+      const signalAdjustmentSeconds=signalDelaySeconds.map(delay=>delay-signalDelaySeconds[0]);
+      return{
+        tripSeconds:signalAdjustmentSeconds.map(adjustment=>googleEtaSeconds+adjustment),
+        signalDelaySeconds,
+        signalAdjustmentSeconds,
+        baselineDurationSeconds:googleEtaSeconds,
+        baselineLabel:googleEtaIsLive?"Live Google traffic ETA":"Google Maps screenshot reference (different route)"
+      }
+    }
+    return{
+      tripSeconds:signalDelaySeconds.map(delay=>routeDuration+delay),
+      signalDelaySeconds,
+      signalAdjustmentSeconds:signalDelaySeconds,
+      baselineDurationSeconds:routeDuration,
+      baselineLabel:routeBaseLabel
+    }
+  }finally{sims=saved.sims;simTime=saved.time;rng=saved.rng;accumulator=saved.accumulator}
+}
+function formatClock(date){return date.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}
+function render(){
+  if(!sims.length)return;
+  if(arrivalSnapshot){
+    arrivalSnapshot.tripSeconds.forEach((tripSeconds,index)=>{
+      const name=index?"adaptive":"fixed",arrival=new Date(arrivalSnapshot.departureAt.getTime()+tripSeconds*1000);
+      document.getElementById(`trip-${name}`).textContent=formatDuration(tripSeconds);
+      const difference=googleEtaSeconds===null||!googleEtaIsLive?"":` · ${tripSeconds>=googleEtaSeconds?"+":"−"}${formatDuration(Math.abs(tripSeconds-googleEtaSeconds))} vs live Google ETA`;
+      const signalAdjustment=arrivalSnapshot.signalAdjustmentSeconds[index],adjustmentText=`${signalAdjustment>=0?"+":"−"}${formatDuration(Math.abs(signalAdjustment))}`;
+      document.getElementById(`trip-detail-${name}`).textContent=`20 paired 1-hour scenarios · ${arrivalSnapshot.baselineLabel}: ${formatDuration(arrivalSnapshot.baselineDurationSeconds)} + ${adjustmentText} ${googleEtaIsLive?"modeled signal adjustment":"modeled signal delay"}${difference}`;
+      document.getElementById(`arrival-${name}`).textContent=formatClock(arrival);
+      document.getElementById(`arrival-detail-${name}`).textContent=`20 paired 1-hour scenarios · depart ${formatClock(arrivalSnapshot.departureAt)} · fixed until reset`
+    })
+    const [fixedTrip,adaptiveTrip]=arrivalSnapshot.tripSeconds,[fixedDelay,adaptiveDelay]=arrivalSnapshot.signalDelaySeconds,tripDifference=fixedTrip-adaptiveTrip,delayChange=fixedDelay>0?Math.abs((fixedDelay-adaptiveDelay)/fixedDelay*100):0,delayLabel=adaptiveDelay<=fixedDelay?`${delayChange.toFixed(0)}% less modeled signal delay`:`${delayChange.toFixed(0)}% more modeled signal delay`;
+    document.getElementById("adaptiveGain").textContent=tripDifference>=0?`${formatDuration(tripDifference)} faster`:`${formatDuration(-tripDifference)} slower`;
+    const totalGainPercent=fixedTrip>0?Math.abs(tripDifference)/fixedTrip*100:0,totalGainLabel=tripDifference>=0?`${totalGainPercent.toFixed(1)}% shorter total ETA`:`${totalGainPercent.toFixed(1)}% longer total ETA`;
+    document.getElementById("adaptiveGainDetail").textContent=`${totalGainLabel} · signal delay ${formatDuration(fixedDelay)} fixed vs ${formatDuration(adaptiveDelay)} adaptive (${delayLabel})`;
+  }
+  sims.forEach((sim,mapIndex)=>{
+    const result=stats(sim),container=document.getElementById(mapIndex?"stats-adaptive":"stats-fixed");
+    container.innerHTML=`<div class="metric"><span>Average wait, both flows</span><b>${result.avg.toFixed(1)} s</b></div><div class="metric"><span>Largest current queue</span><b>${result.maxQueue}</b></div><div class="metric"><span>Main flow / signal</span><b>${result.mainPerSignal.toFixed(1)}/min</b></div>`;
+    renderVectorScene(scenes[mapIndex],sim)
+  });
+  document.getElementById("clock").textContent=`Simulated time: ${Math.floor(simTime/60)} min ${simTime%60} s`
+}
+function reset(newSeed){
+  if(newSeed)seed=createSeed();
+  configureGreenWave();rng=randomGenerator(seed);simTime=0;accumulator=0;
+  sims=[createSimulation(0),createSimulation(1)];
+  arrivalSnapshot={departureAt:new Date(),...forecastScenario()};
+  render()
+}
+function frame(now){if(running){accumulator+=Math.min((now-lastFrame)/1000,.2)*Number(document.getElementById("speed").value);while(accumulator>=1){step();accumulator--}}lastFrame=now;render();requestAnimationFrame(frame)}
+function setControls(enabled){document.querySelectorAll("#controls button,#controls select,#controls input").forEach(el=>{el.disabled=!enabled})}
+function decodePolyline(encoded){
+  let index=0,latitude=0,longitude=0;
+  const coordinates=[];
+  while(index<encoded.length){
+    let result=0,shift=0,byte;
+    do{byte=encoded.charCodeAt(index++)-63;result|=(byte&31)<<shift;shift+=5}while(byte>=32);
+    latitude+=result&1?~(result>>1):(result>>1);
+    result=0;shift=0;
+    do{byte=encoded.charCodeAt(index++)-63;result|=(byte&31)<<shift;shift+=5}while(byte>=32);
+    longitude+=result&1?~(result>>1):(result>>1);
+    coordinates.push([longitude/1e5,latitude/1e5])
+  }
+  if(coordinates.length<2)throw new Error("Google Routes returned an invalid route geometry");
+  return coordinates
+}
+async function loadGoogleRoute(){
+  const response=await fetch("/api/google-route",{cache:"no-store"});
+  let data;
+  try{data=await response.json()}catch{throw new Error("Local Google Routes service returned invalid JSON")}
+  if(!response.ok)throw new Error(data.error||`Google Routes service returned HTTP ${response.status}`);
+  if(!Number.isFinite(data.trafficDurationSeconds)||!Number.isFinite(data.staticDurationSeconds)||!Number.isFinite(data.distanceMeters)||typeof data.encodedPolyline!=="string")throw new Error("Google Routes service returned incomplete route data");
+  route=decodePolyline(data.encodedPolyline);
+  routeDistance=data.distanceMeters;
+  googleEtaSeconds=data.trafficDurationSeconds;
+  googleEtaIsLive=true;
+  updateRouteSummary()
+}
+async function loadOsmRoute(){
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),9000);
+  try{const response=await fetch(`https://router.project-osrm.org/route/v1/driving/${START[0]},${START[1]};${END[0]},${END[1]}?overview=full&geometries=geojson&steps=false`,{signal:controller.signal});if(!response.ok)throw new Error(`Routing service returned HTTP ${response.status}`);const data=await response.json();if(data.code!=="Ok"||!data.routes||!data.routes.length)throw new Error("No drivable route was returned");route=data.routes[0].geometry.coordinates;routeDistance=data.routes[0].distance;updateRouteSummary();return true}catch(error){console.warn("Could not load OSRM route; using saved route geometry.",error);route=FALLBACK_ROUTE;routeDistance=measureRoute(route).total;updateRouteSummary();return false}finally{clearTimeout(timeout)}
+}
+async function loadMappedSignals(){
+  const lats=route.map(p=>p[1]),lons=route.map(p=>p[0]),pad=.0015,south=Math.min(...lats)-pad,north=Math.max(...lats)+pad,west=Math.min(...lons)-pad,east=Math.max(...lons)+pad;
+  const query=`[out:json][timeout:10];node["highway"="traffic_signals"](${south},${west},${north},${east});out body;`;
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),9000);
+  try{
+    const response=await fetch(`https://overpass.osm.ch/api/interpreter?data=${encodeURIComponent(query)}`,{headers:{Accept:"application/json"},signal:controller.signal});
+    if(!response.ok)throw new Error(`OpenStreetMap signal query returned HTTP ${response.status}`);
+    const data=await response.json(),measure=measureRoute(route),candidates=[];
+    data.elements.filter(node=>Number.isFinite(node.lat)&&Number.isFinite(node.lon)).forEach(node=>{const projection=routeProjection(node.lon,node.lat,route,measure);if(projection.distance<=65&&projection.along>150&&projection.along<measure.total-150){const[lon,lat]=positionAtDistance(projection.along,route,measure);candidates.push({id:String(node.id),lon,lat,distance:projection.along,segmentIndex:projection.segmentIndex,fraction:projection.fraction,source:"osm"})}});
+    candidates.sort((a,b)=>a.distance-b.distance);
+    const unique=[];candidates.forEach(signal=>{if(!unique.length||signal.distance-unique[unique.length-1].distance>90)unique.push(signal)});
+    if(!unique.length)throw new Error("No mapped traffic lights were found along this route");
+    if(unique.length>14){const sampled=[];for(let i=0;i<14;i++)sampled.push(unique[Math.round(i*(unique.length-1)/13)]);return sampled}
+    return unique
+  }finally{clearTimeout(timeout)}
+}
+async function initialize(){
+  setControls(false);routeDistance=measureRoute(route).total;updateRouteSummary();signals=sampleSignals(route);buildVectorScenes();reset(false);
+  document.getElementById("apiSettings").disabled=false;
+  try{await loadGoogleRoute()}catch(error){
+    googleEtaSeconds=SCREENSHOT_GOOGLE_ETA_SECONDS;
+    googleEtaIsLive=false;
+    console.warn("Google traffic-aware route is unavailable; using OSRM or saved route data.",error);
+    await loadOsmRoute()
+  }
+  try{signals=await loadMappedSignals()}catch(error){console.warn("Using illustrative signal locations because mapped signals could not be loaded.",error);signals=sampleSignals(route)}
+  buildVectorScenes();reset(false);
+  setControls(true);running=true;document.getElementById("play").textContent="Pause";lastFrame=performance.now();requestAnimationFrame(frame)
+}
+document.getElementById("play").onclick=event=>{running=!running;event.currentTarget.textContent=running?"Pause":"Play";lastFrame=performance.now()};
+document.getElementById("jump").onclick=()=>{reset(false);while(simTime<3600)step();running=false;document.getElementById("play").textContent="Play";render()};
+document.getElementById("reset").onclick=()=>{reset(true);running=true;document.getElementById("play").textContent="Pause";lastFrame=performance.now()};
+document.getElementById("rushHour").onclick=()=>{
+  mainRate=18;crossRate=8;
+  document.getElementById("mainRate").value=String(mainRate);
+  document.getElementById("crossRate").value=String(crossRate);
+  document.getElementById("mainRateValue").textContent=mainRate;
+  document.getElementById("crossRateValue").textContent=crossRate;
+  reset(true)
+};
+document.getElementById("mainRate").oninput=event=>{mainRate=Number(event.target.value);document.getElementById("mainRateValue").textContent=mainRate};
+document.getElementById("mainRate").onchange=()=>reset(false);
+document.getElementById("crossRate").oninput=event=>{crossRate=Number(event.target.value);document.getElementById("crossRateValue").textContent=crossRate};
+document.getElementById("crossRate").onchange=()=>reset(false);
+document.getElementById("roadSpeedLimit").oninput=event=>{
+  roadSpeedLimitKph=Number(event.target.value);
+  document.getElementById("roadSpeedValue").textContent=roadSpeedLimitKph;
+  updateRouteSummary();
+  reset(false)
+};
+document.getElementById("averageSpeed").oninput=event=>{
+  averageSpeedKph=Number(event.target.value);
+  document.getElementById("averageSpeedValue").textContent=averageSpeedKph;
+  updateRouteSummary();
+  reset(false)
+};
+document.getElementById("apiSettings").onclick=async()=>{
+  const panel=document.getElementById("keySettings"),status=document.getElementById("keyStatus");
+  panel.hidden=!panel.hidden;
+  if(panel.hidden)return;
+  status.textContent="Checking the local server…";
+  try{
+    const response=await fetch("/api/google-key-status",{cache:"no-store"}),data=await response.json();
+    if(!response.ok)throw new Error(data.error||`Local server returned HTTP ${response.status}`);
+    status.textContent=data.configured?"A key is configured in local server memory; its value is not available to this page.":"No Google API key is configured.";
+  }catch(error){status.textContent=`Cannot reach the local settings service: ${error.message}. Open this page from http://127.0.0.1:8765/.`}
+};
+document.getElementById("closeKeySettings").onclick=()=>{document.getElementById("keySettings").hidden=true};
+document.getElementById("saveGoogleKey").onclick=async event=>{
+  const button=event.currentTarget,input=document.getElementById("googleApiKey"),status=document.getElementById("keyStatus"),apiKey=input.value.trim();
+  if(!apiKey){status.textContent="Enter a Google Routes API key first.";return}
+  button.disabled=true;status.textContent="Sending the key to the local server…";
+  try{
+    const response=await fetch("/api/google-key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({apiKey})});
+    let data;
+    try{data=await response.json()}catch{throw new Error("Local server returned invalid JSON")}
+    if(!response.ok)throw new Error(data.error||`Local server returned HTTP ${response.status}`);
+    input.value="";status.textContent="Key saved in server memory. Reloading to request the Google ETA…";
+    setTimeout(()=>location.reload(),500)
+  }catch(error){status.textContent=`Could not save the key: ${error.message}`}
+  finally{input.value="";button.disabled=false}
+};
+document.getElementById("clearGoogleKey").onclick=async()=>{
+  const status=document.getElementById("keyStatus");
+  status.textContent="Clearing the local server key…";
+  try{
+    const response=await fetch("/api/google-key",{method:"DELETE"});
+    let data;
+    try{data=await response.json()}catch{throw new Error("Local server returned invalid JSON")}
+    if(!response.ok)throw new Error(data.error||`Local server returned HTTP ${response.status}`);
+    document.getElementById("googleApiKey").value="";
+    status.textContent="The key was cleared from server memory.";
+    setTimeout(()=>location.reload(),500)
+  }catch(error){status.textContent=`Could not clear the key: ${error.message}`}
+};
+window.addEventListener("load",initialize,{once:true});
+</script>
+</body>
+</html>

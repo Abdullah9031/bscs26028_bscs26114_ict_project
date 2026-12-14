@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smart Traffic Signal Simulator</title>
+<meta name="claude:search" content="Interactive traffic light simulator comparing a traditional fixed-timer signal with an adaptive signal that gives green to the lane with the most waiting cars. Two intersections run side by side on identical random traffic, with sliders for traffic per lane and live wait-time statistics. Looks like a simple dashboard with two road crossings.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#1a1d21;--mut:#5d6670;--bd:#dce0e5;--road:#4a4f57;--car:#0b6bd3;--good:#177a42;--bad:#c0352f;--acc:#0b6bd3;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#13161a;--card:#1c2025;--tx:#eceff2;--mut:#9aa4af;--bd:#2d333a;--road:#3b4048;--car:#5aa2f5;--good:#4cc27f;--bad:#ef6b66;--acc:#5aa2f5;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#13161a;--card:#1c2025;--tx:#eceff2;--mut:#9aa4af;--bd:#2d333a;--road:#3b4048;--car:#5aa2f5;--good:#4cc27f;--bad:#ef6b66;--acc:#5aa2f5;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:0 0 2px}
+.sub{color:var(--mut);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button,select{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.mode-link{font:inherit;padding:7px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--acc);color:#fff;text-decoration:none}
+.sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px}
+.sl label{display:block;font-size:.85rem;color:var(--mut)}
+.sl input{width:100%}
+.banner{text-align:center;font-size:1.15rem;font-weight:700;padding:12px;margin-bottom:12px;color:var(--good)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+h2{font-size:1rem;margin:0 0 6px}
+canvas{width:100%;max-width:420px;aspect-ratio:1;display:block;margin:0 auto}
+.st{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-top:8px;font-size:.9rem}
+.st b{float:right}
+.note{color:var(--mut);font-size:.85rem;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Smart Traffic Signal Simulator</h1>
+<p class="sub">Same cars, two controllers: fixed 30 s phases vs adaptive timing. Opposing straight-through lanes can move together.</p>
+
+<div class="bar">
+  <button class="p" id="play">Pause</button>
+  <select id="speed" aria-label="Speed">
+    <option value="1">1x</option><option value="5" selected>5x</option><option value="20">20x</option><option value="60">60x</option>
+  </select>
+  <a class="mode-link" href="map_mode.html">Lahore route mode</a>
+  <button id="jump">Run 1 hour now</button>
+  <button id="reset">New traffic / reset</button>
+  <span id="clock" class="sub" style="margin:0"></span>
+</div>
+
+<div class="card sl" id="sliders"></div>
+
+<p id="capacity" class="note" role="status" aria-live="polite" hidden></p>
+
+<div class="card banner" id="banner">Adaptive saves 0% average waiting time</div>
+
+<div class="grid">
+  <div class="card"><h2>Traditional (fixed 30 s per phase)</h2><canvas id="c0" width="420" height="420"></canvas><div class="st" id="s0"></div></div>
+  <div class="card"><h2>Adaptive (queue-aware phases)</h2><canvas id="c1" width="420" height="420"></canvas><div class="st" id="s1"></div></div>
+</div>
+</main>
+<script>
+const NAMES=["N","S","E","W"],YEL=3,REL=2,FIX=30,MAXG=60,STARVE=120;
+const PHASES=[[0,1],[2,3]];
+const rates=[6,3.6,4.8,1.8]; // cars per minute per lane
+let rng,arr,sims,t,running=true,seed=1,acc=0,last=0;
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let x=Math.imul(a^a>>>15,1|a);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
+function poisson(l){const e=Math.exp(-l);let k=0,p=1;do{k++;p*=rng()}while(p>e);return k-1}
+function arrivalsAt(i){while(arr.length<=i)arr.push(rates.map(r=>poisson(r/60)));return arr[i]}
+const mk=kind=>({kind,cur:0,st:"G",el:0,yl:0,rt:[0,0,0,0],q:[[],[],[],[]],sum:0,n:0,mx:0,maxq:0});
+function activeLanes(s){return PHASES[s.cur]}
+function phaseHasQueue(s,phase){return PHASES[phase].some(i=>s.q[i].length)}
+function oldestWait(s,phase,now){return Math.max(0,...PHASES[phase].filter(i=>s.q[i].length).map(i=>now-s.q[i][0]))}
+function shouldSwitch(s,now){
+  if(s.kind===0)return s.el>=FIX;
+  const other=1-s.cur;
+  const others=phaseHasQueue(s,other);
+  if(!others)return false;
+  if(!phaseHasQueue(s,s.cur))return true;
+  if(s.el>=MAXG)return true;
+  return s.el>=FIX&&oldestWait(s,other,now)>STARVE;
+}
+function nextPhase(s){return s.kind===0?(s.cur+1)%PHASES.length:phaseHasQueue(s,1-s.cur)?1-s.cur:s.cur}
+function step(s,now){
+  arrivalsAt(now).forEach((c,i)=>{for(let k=0;k<c;k++)s.q[i].push(now)});
+  if(s.st==="G"){
+    activeLanes(s).forEach(i=>{
+      if(s.rt[i]<=0&&s.q[i].length){const w=now-s.q[i].shift();s.sum+=w;s.n++;if(w>s.mx)s.mx=w;s.rt[i]=REL}
+      s.rt[i]--;
+    });
+    s.el++;
+    if(shouldSwitch(s,now)){s.st="Y";s.yl=YEL}
+  }else{
+    if(--s.yl===0){s.cur=nextPhase(s);s.st="G";s.el=0;s.rt.fill(0)}
+  }
+  s.maxq=Math.max(s.maxq,...s.q.map(x=>x.length));
+}
+function stats(s){
+  let sum=s.sum,n=s.n,mx=s.mx;
+  s.q.forEach(q=>q.forEach(a=>{const w=t-a;sum+=w;n++;if(w>mx)mx=w}));
+  return{avg:n?sum/n:0,mx,maxq:s.maxq,thr:t?s.n/(t/60):0,served:s.n};
+}
+// ---- drawing ----
+const CFG=[{o:[-.5,1.2],d:[0,1],l:[-1.6,1.5],b:[-2.6,5.2]},{o:[.5,-1.2],d:[0,-1],l:[1.6,-1.5],b:[2.6,-5.2]},{o:[1.2,.5],d:[1,0],l:[1.5,1.6],b:[5,2.2]},{o:[-1.2,-.5],d:[-1,0],l:[-1.5,-1.6],b:[-5,-2.2]}];
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+function draw(cv,s){
+  const g=cv.getContext("2d"),W=cv.width,u=W/13,X=x=>(x+6.5)*u,Y=y=>(6.5-y)*u;
+  g.clearRect(0,0,W,W);
+  g.fillStyle=css("--road");g.fillRect(X(-1),0,2*u,W);g.fillRect(0,Y(1),W,2*u);
+  g.font="bold "+Math.round(u*.4)+"px system-ui";g.textAlign="center";g.textBaseline="middle";
+  const active=activeLanes(s);
+  CFG.forEach((c,i)=>{
+    const on=active.includes(i);
+    g.fillStyle=on?(s.st==="G"?"#2ecc40":"#ffdc00"):"#ff4136";
+    g.beginPath();g.arc(X(c.l[0]),Y(c.l[1]),u*.3,0,7);g.fill();g.strokeStyle="#000";g.lineWidth=1.5;g.stroke();
+    const n=s.q[i].length;g.fillStyle=css("--car");
+    for(let k=0;k<Math.min(n,12);k++){const cx=c.o[0]+c.d[0]*(.5+.38*k),cy=c.o[1]+c.d[1]*(.5+.38*k);g.fillRect(X(cx)-u*.15,Y(cy)-u*.15,u*.3,u*.3)}
+    g.fillStyle=css("--tx");g.fillText(NAMES[i]+": "+n,X(c.b[0]),Y(c.b[1]));
+  });
+}
+function render(){
+  const out=[stats(sims[0]),stats(sims[1])];
+  const demand=rates.reduce((sum,rate)=>sum+rate,0);
+  const capacityPerMinute=2*(60/REL)*MAXG/(MAXG+YEL);
+  const capacity=document.getElementById("capacity");
+  capacity.hidden=demand<=capacityPerMinute;
+  capacity.textContent=demand>capacityPerMinute
+    ? `Rush-hour overload: demand is ${demand.toFixed(1)} cars/min, above the model's best-case capacity of about ${capacityPerMinute.toFixed(1)} cars/min with two compatible lanes green together. Queues will grow under any signal strategy.`
+    : "";
+  [0,1].forEach(i=>{
+    draw(document.getElementById("c"+i),sims[i]);
+    const r=out[i];
+    document.getElementById("s"+i).innerHTML=
+      `<span>Avg wait <b>${r.avg.toFixed(1)} s</b></span><span>Max wait <b>${r.mx.toFixed(0)} s</b></span>`+
+      `<span>Max queue <b>${r.maxq}</b></span><span>Throughput <b>${r.thr.toFixed(1)}/min</b></span>`;
+  });
+  const sv=out[0].avg>0?(out[0].avg-out[1].avg)/out[0].avg*100:0;
+  const b=document.getElementById("banner");
+  b.textContent=sv>=0
+    ? `Adaptive saves ${sv.toFixed(1)}% average waiting time`
+    : `Adaptive increases average waiting time by ${Math.abs(sv).toFixed(1)}%`;
+  b.style.color=sv>=0?"var(--good)":"var(--bad)";
+  document.getElementById("clock").textContent=`Simulated time: ${Math.floor(t/60)} min ${t%60} s`;
+}
+// ---- control ----
+function reset(newSeed){
+  if(newSeed)seed++;
+  rng=mulberry(seed*7919);arr=[];t=0;acc=0;
+  sims=[mk(0),mk(1)];render();
+}
+function tick(now){
+  if(running){
+    acc+=Math.min((now-last)/1000,.2)*Number(document.getElementById("speed").value);
+    while(acc>=1){sims.forEach(s=>step(s,t));t++;acc--}
+  }
+  last=now;render();requestAnimationFrame(tick);
+}
+const box=document.getElementById("sliders");
+["North","South","East","West"].forEach((n,i)=>{
+  const d=document.createElement("div");
+  d.innerHTML=`<label>${n}: <span id="v${i}">${rates[i]}</span> cars/min</label><input type="range" min="0" max="12" step="0.2" value="${rates[i]}" aria-label="${n} traffic">`;
+  d.querySelector("input").oninput=e=>{rates[i]=Number(e.target.value);document.getElementById("v"+i).textContent=rates[i]};
+  box.appendChild(d);
+});
+document.getElementById("play").onclick=e=>{running=!running;e.target.textContent=running?"Pause":"Play"};
+document.getElementById("reset").onclick=()=>reset(true);
+document.getElementById("jump").onclick=()=>{reset(false);while(t<3600){sims.forEach(s=>step(s,t));t++}running=false;document.getElementById("play").textContent="Play";render()};
+reset(false);requestAnimationFrame(tick);
+</script>
+</body>
+</html>
